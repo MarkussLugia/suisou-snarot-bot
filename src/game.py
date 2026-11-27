@@ -3,7 +3,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import partial
 from random import randint, shuffle
-from typing import Generic, Literal, TypeVar, cast
+from typing import Literal, cast
 
 from data import SnarotJSONCardData
 from shared import format_exception
@@ -26,10 +26,7 @@ class SnarotCard:
         self.collapse = data.collapse
 
 
-T = TypeVar("T")
-
-
-class CardPile(Generic[T]):
+class CardPile[T]:
     __cards: list[T]
 
     def __init__(self):

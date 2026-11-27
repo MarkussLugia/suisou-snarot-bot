@@ -64,7 +64,7 @@ class URLCacheKV:
         return data
 
     @classmethod
-    def from_string(cls, raw: str) -> "URLCacheKV":
+    def from_string(cls, raw: str) -> URLCacheKV:
         """从 json 字符串初始化。"""
         return cls(raw)
 
@@ -79,7 +79,7 @@ class URLCacheKV:
 
     # 文件读写
     @classmethod
-    def from_file(cls, path: str | os.PathLike[str]) -> "URLCacheKV":
+    def from_file(cls, path: str | os.PathLike[str]) -> URLCacheKV:
         """读取 json 文件并初始化 KV 缓存。"""
         try:
             text = Path(path).read_text(encoding="utf-8")
