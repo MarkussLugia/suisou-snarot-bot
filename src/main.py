@@ -2,14 +2,13 @@ import asyncio
 import os
 
 import requests
-from aiohttp import ClientError
 from dotenv import load_dotenv
 from khl import Bot, Message
-from khl.card import Card, CardMessage, Element, Module
-from khl.user import User
 
+import kook_messages
 from data import get_data_from_json
 from kook_img import URLCacheKV, get_image_link
+from kook_username_cache import acquire_cache
 from shared import concat_URL
 
 print()
@@ -53,36 +52,15 @@ if missing_cache_urls:
 print("'.' 开始初始化 bot 功能")
 
 bot = Bot(token=BOT_ACCESS_TOKEN)
-games = {}
-user_name_cache = {}
+un_cache = acquire_cache()
+# games = {}
+
+bot.add_message_handler(un_cache.message_update)
 
 
-async def get_display_name(user_id) -> str:
-    if user_id in user_name_cache:
-        return user_name_cache[user_id]
-    try:
-        user = await bot.client.fetch_user(user_id)
-        name = user.nickname if user.nickname else user.username
-        user_name_cache[user_id] = name
-        return name
-    except (ClientError, ValueError, AttributeError) as e:
-        print(f"获取用户 {user_id} 名字失败: {e}")
-        return user_id
-
-
-def update_username_cache(user: User):
-    try:
-        name = user.nickname if user.nickname else user.username
-        user_name_cache[user.id] = name
-    except AttributeError:
-        return
-
-
-@bot.command(name="whoami", prefixes=["/"])
-async def whoami(msg: Message):
-    update_username_cache(msg.author)
-    username = await get_display_name(msg.author_id)
-    await msg.reply(username)
+@bot.command(name="米立龙", prefixes=["/"])
+async def tat(msg: Message):
+    await msg.reply(kook_messages.tat())
 
 
 print(".'. 启动 kook bot")
