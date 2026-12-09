@@ -1,5 +1,6 @@
 from khl.card.card import Card
 from khl.card.card_message import CardMessage
+from khl.card.element import Element
 from khl.card.module import Module
 
 from game import SnarotCard, TurnSnapshot
@@ -32,7 +33,7 @@ COLOR_TEXT_MAP = {
 }
 
 
-def card_effects(card: SnarotCard) -> list[str]:
+def part_card_effects(card: SnarotCard) -> list[str]:
     effects: list[str] = []
     if card.number != 0:
         effects.append(f"**`数字{card.number}`**")
@@ -61,19 +62,88 @@ def card_effects(card: SnarotCard) -> list[str]:
     return effects
 
 
-def card_info_kmd(
+def part_card_info_kmd(
     card: SnarotCard, index: int | None = None, usable: bool = False
 ) -> str:
     name = f"#{index} {card.name}" if index is not None else card.name
     title_line = (
         f"**{name}** *（可以打出）*" if usable else f"(font){name}(font)[secondary]"
     )
-    effcts = card_effects(card)
+    effcts = part_card_effects(card)
     effect_line = " ".join(effcts)
     return f"> {title_line}\n{effect_line}"
 
 
-# def card_list(cards:list[SnarotCard],usable: list[int]=[],sort_by_usable:bool = False)->list[Module.Section|Module.ImageGroup]:
+def batch_split[T](source_list: list[T], batch_size: int) -> list[list[T]]:
+    batch_list = []
+    for i in range(0, len(source_list), batch_size):
+        batch_list.append(source_list[i : i + batch_size])
+    return batch_list
 
 
-# def turn_start(turn: TurnSnapshot)-> CardMessage:
+def part_card_list(
+    cards: list[SnarotCard],
+    usable: list[int] | None = None,
+    sort_by_usable: bool = False,
+    show_index: bool = False,
+) -> list[Module.ImageGroup | Module.Section]:
+    if usable is None:
+        usable = []
+    marked_list: list[tuple[SnarotCard, int, bool]] = []
+    for index, card in enumerate(cards):
+        marked_list.append((card, index, index in usable))
+    if sort_by_usable:
+        marked_list.sort(key=lambda c: c[2], reverse=True)
+    splitted = batch_split(marked_list, 3)
+    result: list[Module.ImageGroup | Module.Section] = []
+    for batch in splitted:
+        result.append(
+            Module.ImageGroup(
+                *[Element.Image(src=marked_card[0].img) for marked_card in batch]
+            )
+        )
+        result.append(
+            Module.Section(
+                " \n\n ---\n".join(
+                    [
+                        part_card_info_kmd(
+                            marked_card[0],
+                            marked_card[1] if show_index else None,
+                            marked_card[2],
+                        )
+                        for marked_card in batch
+                    ]
+                )
+            )
+        )
+    return result
+
+
+FIELD_COLOR_TEXT_MAP = {
+    "r": "🔴红",
+    "g": "🟢绿",
+    "b": "🔵蓝",
+    "y": "🟡黄",
+}
+
+
+def msg_turn_start(turn: TurnSnapshot) -> CardMessage:
+    header = Module.Header("轮到你了！请出牌...")
+    status = Module.Section(
+        f"当前场地数字 **` {turn.field.field_number} `**，"
+        + f"颜色 `{FIELD_COLOR_TEXT_MAP[turn.field.field_color]}`。\n"
+        + (
+            f"你身上有 **`+{turn.draw_hold} ◷{turn.draw_delay}`** 的抽卡预言。\n"
+            if turn.draw_hold > 0
+            else ""
+        )
+        + "---"
+    )
+    cards_header = Module.Header(f"手牌（共 {len(turn.hand)} 张）：")
+    cards_lists = part_card_list(turn.hand, turn.usable, True, True)
+    command_notice = Module.Header(
+        "用 (font)/出牌 <序号>(font)[success] 来出牌。\n"
+        + "用 (font)/出牌 <序号> <颜色>(font)[success] 可以便捷打出需要选色的卡牌。\n"
+        + "用 (font)/过(font)[success] 过牌并放弃此回合。"
+    )
+    return CardMessage(Card(header, status, cards_header, *cards_lists, command_notice))
