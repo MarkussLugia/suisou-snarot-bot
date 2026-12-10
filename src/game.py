@@ -439,7 +439,7 @@ class SnarotGameBase:
         else:
             if player.draw_delay > 0:
                 player.draw_delay -= 1
-            if player.draw_delay == 0 and player.draw_hold > 0:
+            if player.draw_delay <= 0 and player.draw_hold > 0:
                 drawed = self._pack_draw(player.draw_hold)
                 player.deck.extend(drawed)
                 self.hooks.on_draw(player.id, drawed, "attack")

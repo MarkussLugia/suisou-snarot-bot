@@ -1,3 +1,5 @@
+from typing import Literal
+
 from khl.card.card import Card
 from khl.card.card_message import CardMessage
 from khl.card.element import Element
@@ -137,13 +139,40 @@ def msg_turn_start(turn: TurnSnapshot) -> CardMessage:
             if turn.draw_hold > 0
             else ""
         )
+        + ("**巨塔正在崩塌！**\n" if turn.field.collapsing else "")
         + "---"
     )
     cards_header = Module.Header(f"手牌（共 {len(turn.hand)} 张）：")
     cards_lists = part_card_list(turn.hand, turn.usable, True, True)
-    command_notice = Module.Header(
+    command_notice = Module.Section(
         "用 (font)/出牌 <序号>(font)[success] 来出牌。\n"
         + "用 (font)/出牌 <序号> <颜色>(font)[success] 可以便捷打出需要选色的卡牌。\n"
         + "用 (font)/过(font)[success] 过牌并放弃此回合。"
     )
     return CardMessage(Card(header, status, cards_header, *cards_lists, command_notice))
+
+
+DRAW_REASON_TEXT_MAP = {
+    "deal": "游戏开始！",
+    "pass": "你没有出牌。",
+    "collapse": "巨塔崩下碎片...",
+    "attack": "预言攻击发动。",
+    "self_draw": "强大的预言攻击反噬...",
+}
+
+
+def msg_draw(
+    cards: list[SnarotCard],
+    type: Literal["deal", "pass", "collapse", "attack", "self_draw"],
+    is_timeout: bool = False,
+) -> CardMessage:
+    header = Module.Header(DRAW_REASON_TEXT_MAP[type])
+    cards_header = Module.Header(f"{len(cards)} 张卡牌加入了你的手牌：")
+    cards_lists = part_card_list(cards)
+    if is_timeout:
+        timeout_notice = Module.Section(
+            "因为耗时已长，自动跳过了回合。\n请在时限内做出选择哦。"
+        )
+        return CardMessage(Card(header, cards_header, *cards_lists, timeout_notice))
+    else:
+        return CardMessage(Card(header, cards_header, *cards_lists))
