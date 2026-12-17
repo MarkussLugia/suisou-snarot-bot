@@ -5,7 +5,7 @@ from khl.card.card_message import CardMessage
 from khl.card.element import Element
 from khl.card.module import Module
 
-from game import SnarotCard, TurnSnapshot
+from game import SnarotCard, TurnSnapshot, WinningState
 from kook_username_cache import acquire_cache
 
 un_cache = acquire_cache()
@@ -129,27 +129,32 @@ FIELD_COLOR_TEXT_MAP = {
 }
 
 
-def msg_turn_start(turn: TurnSnapshot) -> CardMessage:
-    header = Module.Header("轮到你了！请出牌...")
-    status = Module.Section(
-        f"当前场地数字 **` {turn.field.field_number} `**，"
-        + f"颜色 `{FIELD_COLOR_TEXT_MAP[turn.field.field_color]}`。\n"
-        + (
-            f"你身上有 **`+{turn.draw_hold} ◷{turn.draw_delay}`** 的抽卡预言。\n"
-            if turn.draw_hold > 0
-            else ""
+def msg_turn_start(turn: TurnSnapshot) -> Card:
+    modules = []
+    modules.append(Module.Header("轮到你了！请出牌..."))
+    modules.append(
+        Module.Section(
+            f"当前场地数字 **` {turn.field.field_number} `**，"
+            + f"颜色 `{FIELD_COLOR_TEXT_MAP[turn.field.field_color]}`。\n"
+            + (
+                f"你身上有 **`+{turn.draw_hold} ◷{turn.draw_delay}`** 的抽卡预言。\n"
+                if turn.draw_hold > 0
+                else ""
+            )
+            + ("**巨塔正在崩塌！**\n" if turn.field.collapsing else "")
+            + "---"
         )
-        + ("**巨塔正在崩塌！**\n" if turn.field.collapsing else "")
-        + "---"
     )
-    cards_header = Module.Header(f"手牌（共 {len(turn.hand)} 张）：")
-    cards_lists = part_card_list(turn.hand, turn.usable, True, True)
-    command_notice = Module.Section(
-        "用 (font)/出牌 <序号>(font)[success] 来出牌。\n"
-        + "用 (font)/出牌 <序号> <颜色>(font)[success] 可以便捷打出需要选色的卡牌。\n"
-        + "用 (font)/过(font)[success] 过牌并放弃此回合。"
+    modules.append(Module.Header(f"手牌（共 {len(turn.hand)} 张）："))
+    modules.extend(part_card_list(turn.hand, turn.usable, True, True))
+    modules.append(
+        Module.Section(
+            "用 (font)/出牌 <序号>(font)[success] 来出牌。\n"
+            + "用 (font)/出牌 <序号> <颜色>(font)[success] 可以便捷打出需要选色的卡牌。\n"
+            + "用 (font)/过(font)[success] 过牌并放弃此回合。"
+        )
     )
-    return CardMessage(Card(header, status, cards_header, *cards_lists, command_notice))
+    return Card(*modules)
 
 
 DRAW_REASON_TEXT_MAP = {
@@ -165,14 +170,57 @@ def msg_draw(
     cards: list[SnarotCard],
     type: Literal["deal", "pass", "collapse", "attack", "self_draw"],
     is_timeout: bool = False,
-) -> CardMessage:
-    header = Module.Header(DRAW_REASON_TEXT_MAP[type])
-    cards_header = Module.Header(f"{len(cards)} 张卡牌加入了你的手牌：")
-    cards_lists = part_card_list(cards)
+) -> Card:
+    modules = []
+    modules.append(Module.Header(DRAW_REASON_TEXT_MAP[type]))
+    modules.append(Module.Header(f"{len(cards)} 张卡牌加入了你的手牌："))
+    modules.extend(part_card_list(cards))
     if is_timeout:
-        timeout_notice = Module.Section(
-            "因为耗时已长，自动跳过了回合。\n请在时限内做出选择哦。"
+        modules.append(
+            Module.Section("因为耗时已长，自动跳过了回合。\n请在时限内做出选择哦。")
         )
-        return CardMessage(Card(header, cards_header, *cards_lists, timeout_notice))
+    return Card(*modules)
+
+
+async def part_rank(rank: list[tuple[str, int]]) -> str:
+    rank_strs = []
+    for index, player in enumerate(rank):
+        player_name = un_cache.query(player[0])
+        rank_strs.append(f"#{index + 1} f{player_name}（剩 {player[1]} 张）")
+    return "\n".join(rank_strs)
+
+
+async def part_winning(
+    winning_state: WinningState,
+) -> list[Module.Header | Module.Section]:
+    modules = []
+    if winning_state[0] == 1:
+        player_name = await un_cache.query(winning_state[1])
+        rank = await part_rank(winning_state[2])
+        modules.append(Module.Header("游戏结束！\n" + f"{player_name} 获胜。"))
+        modules.append(Module.Section("排名：\n" + rank + "\n---"))
+    if winning_state[0] == 2:
+        rank = await part_rank(winning_state[2])
+        modules.append(
+            Module.Header(
+                "游戏结束！\n"
+                + f"已经从牌堆抽取 {winning_state[1]} 张卡牌，达到了抽牌数量限制。"
+            )
+        )
+        modules.append(Module.Section("排名：\n" + rank + "\n---"))
+    return modules
+
+
+async def msg_play(
+    player_id: str, card: SnarotCard | None, winning_state: WinningState
+) -> Card:
+    modules = []
+    modules.extend(await part_winning(winning_state))
+    player_name = await un_cache.query(player_id)
+    if card is None:
+        modules.append(Module.Header(f"{player_name} 过牌。"))
     else:
-        return CardMessage(Card(header, cards_header, *cards_lists))
+        modules.append(Module.Header(f"{player_name} 打出了 f{card.name}："))
+        modules.append(Module.Container(Element.Image(src=card.img)))
+
+    return Card(*modules)

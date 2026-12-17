@@ -20,6 +20,9 @@ class KookUsernameCache:
                 "在指定 Kook Bot 之前请求了用户名。请确保先为 KookUsernameCache 指定一个 Bot 实例。"
             )
             return user_id
+        if len(user_id) <= 4:
+            print("长度过短的 user_id。如果是自动玩家，请先缓存用户名。")
+            return user_id
         try:
             user = await self.bot.client.fetch_user(user_id)
             name = user.nickname if user.nickname else user.username
